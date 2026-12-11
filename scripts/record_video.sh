@@ -6,12 +6,14 @@
 #
 # It prepares the QNX 8.0 QEMU target, then opens a tmux session
 # "sentinel-video" with two panes (left: live dashboard, right: commands).
-# This script runs in ANOTHER terminal (the prompter, not recorded): at each
-# Enter it types the next command into the right pane and shows the
-# voice-over line to read.
+# Default (automatic): after one Enter, it plays the whole demo by itself,
+# each command sent only when the previous one has finished, with pauses
+# sized for the voice-over. Nothing to touch while recording; the voice is
+# laid over at editing (the prompter prints it with timestamps).
+# --manual: one Enter per command instead.
 #
 # Usage:
-#   terminal 1 (prompter) : scripts/record_video.sh
+#   terminal 1 (prompter) : scripts/record_video.sh [--manual]
 #   terminal 2 (RECORDED) : tmux attach -t sentinel-video
 #
 # Requires: tmux on the host, QNX SDP env sourced, ssh key as for
@@ -21,6 +23,8 @@ set -euo pipefail
 
 REPO="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SESSION="sentinel-video"
+MANUAL=0
+[[ "${1:-}" == "--manual" ]] && MANUAL=1
 B=$'\033[1m'; Y=$'\033[33m'; C=$'\033[36m'; G=$'\033[32m'; O=$'\033[0m'
 
 die() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
@@ -47,10 +51,9 @@ SSH_SHOWN_TTY="ssh -t -i ${KEY/#$HOME/\~} -o LogLevel=ERROR root@${IP}"
 SSH_Q=(ssh -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no
        -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ConnectTimeout=10 "root@${IP}")
 
-# ---- 2. resource manager running, clean state (off camera) -------------
-"${SSH_Q[@]}" 'slay -f sentinel_resmgr >/dev/null 2>&1; rm -rf /tmp/sentinel-demo;
-               /tmp/sentinel_resmgr -d >/tmp/sentinel_resmgr.log 2>&1 </dev/null; sleep 0.5; ls /dev/sentinel' \
-    || die "could not start sentinel_resmgr on the target"
+# ---- 2. clean target state (off camera); the resmgr is started ON camera --
+"${SSH_Q[@]}" 'slay -f -Q sentinel_resmgr sentinel_cli demo_workload >/dev/null 2>&1; rm -rf /tmp/sentinel-demo; true' \
+    || die "cannot reach the target over ssh"
 # Accept the host key once so the on-screen ssh shows no prompt.
 ssh-keygen -R "$IP" >/dev/null 2>&1 || true
 ssh -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o LogLevel=ERROR \
@@ -71,45 +74,69 @@ tmux send-keys -t "$R" "clear" Enter
 cat <<EOF
 
 ${G}${B}Ready.${O}
-  1. In the terminal you will RECORD (full screen, large font):
-         ${B}tmux attach -t ${SESSION}${O}
-  2. Start the screen recorder, then come back here.
-  Each Enter below types the next command in the recorded panes.
+  1. In the terminal you will RECORD: ${B}tmux attach -t ${SESSION}${O}
+     then F11 (full screen) and Ctrl/+ 3-4 times (large font).
+  2. Start the screen recorder (screen or that window only).
+  3. Come back here and press Enter ONCE. $( ((MANUAL)) && echo "(manual mode: one Enter per command)" || echo "Then don't touch anything until 'Done'." )
 
 EOF
+read -r -p "Press Enter to start the demo... " _ </dev/tty || true
+T0=$(date +%s)
 
-step() {   # step "<time>" "<voice-over>" <pane> "<command>" [<pane> "<command>"]...
-    local t="$1" vo="$2"; shift 2
-    printf '\n%s[%s]%s %s\n' "$Y$B" "$t" "$O" "${C}VOICE-OVER:${O} $vo"
-    if [[ $# -gt 0 ]]; then
-        printf '   next: %s\n' "$2"
-        read -r -p "   press Enter to type it... " _ </dev/tty
-        while [[ $# -ge 2 ]]; do
-            tmux send-keys -t "$1" "$2" Enter
-            shift 2
-        done
-    else
-        read -r -p "   (no command) press Enter when done... " _ </dev/tty
-    fi
+# Wait until a pane is idle. Host pane: its foreground command is the shell.
+# Target pane (inside ssh): the remote prompt '# ' is the last non-empty line.
+wait_idle() {   # wait_idle <pane> <host|target> <max seconds>
+    local p="$1" where="$2" max="$3" i
+    for ((i = 0; i < max * 4; i++)); do
+        sleep 0.25
+        if [[ "$where" == host ]]; then
+            [[ "$(tmux display -p -t "$p" '#{pane_current_command}')" == bash ]] && return 0
+        else
+            tmux capture-pane -p -t "$p" | grep -v '^[[:space:]]*$' | tail -n1 | grep -qE '# ?$' && return 0
+        fi
+    done
 }
 
-step "0:00-0:25" "On QNX, everything is a process talking to another process with synchronous messages. That is its superpower, and its blind spot. If a server forgets one MsgReply, every client behind it freezes. No crash, no log. QNX-Sentinel makes it visible, and fixes it. (title card / diagram: insert at editing)"
-step "0:25-0:35" "It is plain C17, built with qcc from QNX SDP 8.0, for x86-64 and ARM64." \
-     "$R" "clear; make clean >/dev/null; make 2>&1 | grep -E '^qcc .* -o build/x86_64/[a-z_]+ '"
-step "0:35-0:45" "Our target is a QNX 8.0 QEMU image built with mkqnximage. One script builds it, boots it and deploys the binaries." \
-     "$R" "clear; make deploy 2>&1 | tail -6" \
-     "$R" "${SSH_SHOWN}"
-step "0:45-0:55" "The watchdog is a real resource manager at /dev/sentinel. Its self-test creates a genuinely blocked thread with a deferred reply, and Sentinel catches it in under half a second. All checks pass." \
-     "$R" "clear; uname -a; ls -l /dev/sentinel; /tmp/sentinel_cli selftest"
-step "0:55-1:05" "This is the live dashboard. It does not poll for alerts: Sentinel pushes them as registered QNX pulses." \
-     "$L" "clear; ${SSH_SHOWN_TTY} /tmp/sentinel_cli watch"
-step "1:05-1:40" "A small robotics stack: a sensor hub serving three 200 hertz control loops, each timing its round trip with ClockCycles - about 150 microseconds at p99. At two seconds the hub stops replying: every loop freezes in REPLY state. Sentinel sees it from the kernel's own thread states, kills the hung server once, the supervisor restarts it, and the loops are back in under a second." \
-     "$R" "clear; /tmp/demo_workload --simulate-hang --clients 3 --duration 12 2>&1 | grep -v 'msg/200Hz'"
-step "1:40-1:55" "Second failure: priority inversion. QNX normally prevents it with priority inheritance, so we turn that off with FIXED_PRIORITY. A priority-20 control loop now waits behind priority-8 work starved by a priority-9 hog. Sentinel flags it." \
-     "$R" "clear; /tmp/demo_workload --simulate-prio-inv --duration 9 2>&1 | grep -v 'msg/200Hz'"
-step "1:55-2:10" "Everything Sentinel observed becomes a security policy baseline: one type per service, one channel rule per real connection, each with its evidence." \
-     "$R" "clear; /tmp/sentinel_cli gen-secpol -o /tmp/sentinel.secpol && grep -E '^(type|allow|# [a-z_]+ ->)' /tmp/sentinel.secpol"
-step "2:10-2:30" "Under the hood: a QNX resource manager, procfs thread introspection, deferred replies, registered events and a SCHED_FIFO monitor with fixed memory that never messages the servers it watches. QNX-Sentinel: open source, built for QNX 8.0. Thanks for watching. (architecture diagram / closing card: insert at editing)"
+# step <time> <voice-over> <pane> <host|target|bg> <command> <hold seconds>
+step() {
+    local t="$1" vo="$2" p="$3" where="$4" cmd="$5" hold="$6"
+    printf '\n%s[%s]%s  (+%ss)  %sVOICE-OVER:%s %s\n' "$Y$B" "$t" "$O" "$(( $(date +%s) - T0 ))" "$C" "$O" "$vo"
+    if ((MANUAL)); then
+        read -r -p "   Enter to type: ${cmd:0:70}... " _ </dev/tty || true
+    fi
+    if [[ -n "$cmd" ]]; then
+        tmux send-keys -t "$p" "$cmd" Enter
+        case "$where" in
+            host)   sleep 1; wait_idle "$p" host 120 ;;
+            target) sleep 1; wait_idle "$p" target 60 ;;
+            bg)     : ;;
+        esac
+    fi
+    ((MANUAL)) || sleep "$hold"
+}
 
-printf '\n%sDone.%s Stop the recorder. Clean up with:\n  tmux kill-session -t %s\n' "$G$B" "$O" "$SESSION"
-printf '  (the dashboard keeps running in the left pane until you press q in it)\n'
+step "0:25" "It is plain C17, built with qcc from QNX SDP 8.0, for x86-64 and ARM64." \
+     "$R" host "clear; make clean >/dev/null; make 2>&1 | grep -E '^qcc .* -o build/x86_64/[a-z_]+ '" 3
+step "0:35" "Our target is a QNX 8.0 QEMU image built with mkqnximage. One script builds it, boots it and deploys the binaries." \
+     "$R" host "clear; make deploy 2>&1 | grep -E 'reachable|deployed|rwx'" 2
+step "0:40" "(log in to the QNX target)" \
+     "$R" target "${SSH_SHOWN}" 1
+step "0:43" "We start the watchdog: a real resource manager that registers /dev/sentinel." \
+     "$R" target "clear; uname -a; /tmp/sentinel_resmgr -d >/tmp/sentinel.log 2>&1; ls -l /dev/sentinel" 3
+step "0:47" "Its self-test creates a genuinely blocked thread with a deferred reply, and Sentinel catches it in under half a second. All checks pass." \
+     "$R" target "/tmp/sentinel_cli selftest" 5
+step "0:55" "This is the live dashboard. It does not poll for alerts: Sentinel pushes them as registered QNX pulses." \
+     "$L" bg "clear; ${SSH_SHOWN_TTY} /tmp/sentinel_cli watch" 7
+step "1:05" "A small robotics stack: a sensor hub serving three 200 hertz control loops, each timing its round trip with ClockCycles - about 150 microseconds at p99. At two seconds the hub stops replying: every loop freezes in REPLY state. Sentinel sees it from the kernel's own thread states, kills the hung server once, the supervisor restarts it, and the loops are back in about one second." \
+     "$R" target "clear; /tmp/demo_workload --simulate-hang --clients 3 --duration 25 2>&1 | grep -v 'msg/200Hz'" 4
+step "1:40" "Second failure: priority inversion. QNX normally prevents it with priority inheritance, so we turn that off with FIXED_PRIORITY. A priority-20 control loop now waits behind priority-8 work starved by a priority-9 hog. Sentinel flags it." \
+     "$R" target "clear; /tmp/demo_workload --simulate-prio-inv --duration 12 2>&1 | grep -v 'msg/200Hz'" 4
+step "1:55" "Everything Sentinel observed becomes a security policy baseline: one type per service, one channel rule per real connection, each with its evidence." \
+     "$R" target "clear; /tmp/sentinel_cli gen-secpol -o /tmp/sentinel.secpol && grep -E '^(type|allow|# [a-z_]+ ->)' /tmp/sentinel.secpol" 12
+step "2:10" "Under the hood: a QNX resource manager, procfs thread introspection, deferred replies, registered events and a SCHED_FIFO monitor with fixed memory that never messages the servers it watches. QNX-Sentinel: open source, built for QNX 8.0. Thanks for watching. (architecture diagram / closing card: insert at editing)" \
+     "$R" bg "" 0
+
+printf '\n%sDone.%s Stop the recorder. Then clean up with:\n  tmux kill-session -t %s\n' "$G$B" "$O" "$SESSION"
+printf 'Title card + intro voice-over (0:00-0:25): "On QNX, everything is a process talking to another\n'
+printf 'process with synchronous messages. That is its superpower, and its blind spot. If a server forgets\n'
+printf 'one MsgReply, every client behind it freezes. No crash, no log. QNX-Sentinel makes it visible, and fixes it."\n'

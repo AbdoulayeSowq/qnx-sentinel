@@ -4,7 +4,7 @@
 >
 > | Measurement (QEMU, QNX 8.0.0) | Observed |
 > |---|---|
-> | Hang → control loops recovered (`--simulate-hang`, stall 800 ms) | 834–966 ms outage (3 runs) |
+> | Hang → control loops recovered (`--simulate-hang`, stall 800 ms) | 834–1019 ms outage (4 runs; 2–3 clients) |
 > | Control loop round-trip latency at 200 Hz | p99 ≈ 120–150 µs, avg ≈ 50–60 µs |
 > | Selftest: REPLY-blocked → STALL_REPLY (stall 300 ms, poll 100 ms) | 485 ms |
 > | Priority inversion flagged after blocking | ≈ 600 ms |
@@ -45,7 +45,7 @@ QNX-Sentinel mounts **`/dev/sentinel`**, a real QNX resource manager. Its SCHED_
 - **Detects stalls**: `STALL_SEND` (the server never calls `MsgReceive`) and `STALL_REPLY` (the server received but never replied). Each blocking episode is tracked across scans with an anti-false-positive rule: the thread's CPU time must not change. A blocked thread cannot run, so many short `MsgSend()` calls never look like one long stall.
 - **Detects deadlocks**: cycles in the process wait-for graph, reported with the cycle path (`pidA->pidB->pidA`).
 - **Detects priority inversion**: a high-priority client SEND-blocked on a server that has no thread in `RECEIVE` and runs below the client's priority. This is exactly what happens when priority inheritance is disabled with `_NTO_CHF_FIXED_PRIORITY`.
-- **Recovers**: with `action=kill`, it sends SIGKILL to the hung server, once per incident. The kernel unblocks every client, the supervisor restarts the server, and the clients reconnect. In our QEMU runs the control loops were back after **834–966 ms** (budget: 800 ms threshold + 100 ms sampling + restart).
+- **Recovers**: with `action=kill`, it sends SIGKILL to the hung server, once per incident. The kernel unblocks every client, the supervisor restarts the server, and the clients reconnect. In our QEMU runs the control loops were back after **834–1019 ms** (budget: 800 ms threshold + 100 ms sampling + restart).
 - **Profiles latency**: instrumented clients time each `MsgSend()`→`MsgReply()` round trip with `ClockCycles()` and push samples via `devctl`. Sentinel serves min/avg/p50/p99/max per channel, in microseconds.
 - **Drafts least-privilege security policy**: `sentinel_cli gen-secpol` turns the observed IPC topology into QNX 8.0 `type` declarations and `allow <client>_t <server>_t:channel connect;` rules, each annotated with its evidence.
 
@@ -105,7 +105,7 @@ None of it would make sense on a monolithic kernel.
 - **Keeping the observer out of the deadlock.** We solved it with the rule that the monitor never messages an observed server.
 
 ### Accomplishments that we're proud of
-- **Under one second** (834–966 ms) from hang to a recovered control loop on QEMU, with no change to the hung program.
+- **About one second** (834–1019 ms) from hang to a recovered control loop on QEMU, with no change to the hung program.
 - A `selftest` that validates every path (pulses, deferred reply, detection, recovery) in about 3 seconds.
 - Zero heap allocation in the real-time path, with the memory footprint measured and documented.
 
@@ -150,7 +150,7 @@ tmux attach -t sentinel-video               # terminal 2: full screen, large fon
 | **0:55–1:05** | Left pane: `sentinel_cli` dashboard, HEALTHY banner, empty topology | `/tmp/sentinel_cli` (left pane) | "This is the live dashboard. It does not poll for alerts: Sentinel pushes them as registered QNX pulses." |
 | **1:05–1:15** | Right pane: demo logs, control_loop latency lines; left: latency table filling | `/tmp/demo_workload --simulate-hang --clients 3` (right pane) | "Here is a small robotics stack: a sensor hub serving three control loops at 200 hertz, each measuring its round-trip latency with ClockCycles. About 150 microseconds at p99." |
 | **1:15–1:30** | Right: `FAULT INJECTED … MsgReply() deliberately skipped`. Left: banner turns red **IPC STALL**, edges in red, STALL_REPLY alerts | — | "At two seconds the sensor hub keeps receiving but stops replying. Every control loop is now frozen in REPLY state. Sentinel sees it from the kernel's own thread states: stall reply, on all three clients." |
-| **1:30–1:40** | Left: `ACTION … SIGKILL sent to hung server`, then RECOVERED. Right: `restarted sensor_hub as pid …`, `RECOVERED: … after a ~900 ms outage` | — | "It kills the hung server once. The kernel releases every client, the supervisor restarts the hub, and the control loops are back in under a second, with zero changes to the buggy code." |
+| **1:30–1:40** | Left: `ACTION … SIGKILL sent to hung server`, then RECOVERED. Right: `restarted sensor_hub as pid …`, `RECOVERED: … after a ~900 ms outage` | — | "It kills the hung server once. The kernel releases every client, the supervisor restarts the hub, and the control loops are back in about one second, with zero changes to the buggy code." |
 | **1:40–1:55** | Right: inversion scenario log. Left (dashboard still running): PRIO_INVERSION alert, "client prio 20 waits on server running at 8" | `/tmp/demo_workload --simulate-prio-inv --duration 9` | "Second failure: priority inversion. QNX normally prevents it with priority inheritance, so we turn that off on purpose with FIXED_PRIORITY. A priority-20 control loop now waits behind priority-8 work starved by a priority-9 hog. Sentinel flags it." |
 | **1:55–2:10** | Right: generated policy scrolling: `type control_loop_t; … allow control_loop_t sensor_hub_t:channel connect;` | `/tmp/sentinel_cli gen-secpol -o /tmp/sentinel.secpol` and show the `type`/`allow` lines | "Finally, everything Sentinel observed becomes a security policy baseline: one type per service and one channel rule per real connection, each with its evidence. A first step towards services that no longer run as root." |
 | **2:10–2:25** | Architecture diagram from the README: resmgr, monitor thread, procfs, pulses | — | "Under the hood: a QNX resource manager, procfs thread introspection, deferred replies, registered events, a SCHED_FIFO monitor with fixed memory that never messages the servers it watches, so it cannot be caught in their deadlock." |
