@@ -1,0 +1,8 @@
+#1     16:45:55.357 INFO INJECTED       pid1286165(1286165/0) -> -(0)     0ms synthetic alert (self-test)
+#2     16:45:55.784 WARN STALL_REPLY    sentinel_cli(1286165/1) -> sentinel_resmgr(1257492)   400ms server received but never replied
+#3     16:45:56.986 INFO RECOVERED      sentinel_cli(1286165/1) -> sentinel_resmgr(1257492)  1500ms thread resumed after 1500 ms
+#4     16:46:00.187 WARN STALL_REPLY    control_loop(1306647/1) -> sensor_hub(1306646)   803ms server received but never replied
+#5     16:46:00.189 CRIT ACTION         control_loop(1306647/1) -> sensor_hub(1306646)   803ms SIGKILL sent to hung server
+#6     16:46:00.190 WARN STALL_REPLY    control_loop(1306648/1) -> sensor_hub(1306646)   803ms server received but never replied
+#7     16:46:00.285 INFO RECOVERED      control_loop(1306647/1) -> sensor_hub(1306646)   803ms thread resumed after 803 ms
+#8     16:46:00.286 INFO RECOVERED      control_loop(1306648/1) -> sensor_hub(1306646)   803ms thread resumed after 803 ms

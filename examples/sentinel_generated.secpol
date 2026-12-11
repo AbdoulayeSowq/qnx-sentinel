@@ -1,0 +1,33 @@
+# =====================================================================
+# QNX-Sentinel 1.0.0 - generated QNX 8.0 security policy BASELINE
+# Generated : 2026-12-10 16:46:05 from /dev/sentinel
+# Evidence  : 5 observed IPC edges -> 2 channel rules (0 edges to procnto omitted)
+#
+# This file describes the IPC that was OBSERVED while sampling. It is a
+# least-privilege starting point, not a proof of correctness: review every
+# rule, exercise all operating modes (start-up, fault paths, shutdown)
+# before freezing it, then compile and load it as described in the QNX
+# 8.0 'Security policies' guide (secpolcompile / secpolpush).
+# =====================================================================
+
+# ---- types (one per observed service) ------------------------------
+type sentinel_cli_t;
+type sentinel_resmgr_t;
+type control_loop_t;
+type sensor_hub_t;
+
+# ---- channel connections actually used ----------------------------
+# sentinel_cli -> sentinel_resmgr : 16 samples (SEND 0, REPLY 16), max block 1500 ms, 1 edge(s)
+allow sentinel_cli_t sentinel_resmgr_t:channel connect;
+# control_loop -> sensor_hub : 22 samples (SEND 1, REPLY 21), max block 803 ms, 4 edge(s)
+allow control_loop_t sensor_hub_t:channel connect;
+
+# ---- dropping root: per-service checklist ---------------------------
+# Sentinel observes IPC, not the abilities a process exercises. For each
+# type above, list the abilities it really needs (e.g. channel/pathspace/
+# priority abilities) as found with the QNX ability-auditing tools, and
+# start the service in its type instead of as an unconfined root process:
+#   sentinel_cli         -> launch with type sentinel_cli_t (e.g. on -T sentinel_cli_t sentinel_cli)
+#   sentinel_resmgr      -> launch with type sentinel_resmgr_t (e.g. on -T sentinel_resmgr_t sentinel_resmgr)
+#   control_loop         -> launch with type control_loop_t (e.g. on -T control_loop_t control_loop)
+#   sensor_hub           -> launch with type sensor_hub_t (e.g. on -T sensor_hub_t sensor_hub)
