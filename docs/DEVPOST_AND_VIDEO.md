@@ -27,7 +27,7 @@ Developer Tooling & Host Tools. Also entering the bonus prize **Best use of QNX-
 `c17` · `qnx-sdp-8.0` · `qcc` · `qnx-neutrino` · `resource-manager` · `message-passing` · `procfs` · `qemu` · `mkqnximage` · `bash`
 
 ### Links
-- Repository (MIT, public): `<your GitHub URL>`
+- Repository (MIT, public): https://github.com/AbdoulayeSowq/qnx-sentinel
 - Video (YouTube, public, < 3 min): `<your YouTube URL>`
 
 ---
