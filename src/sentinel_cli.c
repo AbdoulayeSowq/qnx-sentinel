@@ -343,7 +343,7 @@ static void term_rows_cols(int *rows, int *cols)
 static void tui_restore(void)
 {
     if (g_color) {
-        const char *s = "\033[?25h\033[?1049l";       /* cursor on, main screen */
+        const char *s = "\033[?7h\033[?25h\033[?1049l";  /* autowrap, cursor on, main screen */
         const ssize_t w = write(STDOUT_FILENO, s, strlen(s));
         (void)w;
     }
@@ -592,7 +592,9 @@ static int cmd_watch(int argc, char *argv[])
     }
     atexit(tui_restore);
     if (g_color) {
-        const char *s = "\033[?1049h\033[?25l\033[2J";    /* alt screen, hide cursor */
+        /* alt screen, hide cursor, no autowrap: lines wider than the pane
+         * are clipped instead of wrapping and breaking the table layout */
+        const char *s = "\033[?1049h\033[?25l\033[?7l\033[2J";
         const ssize_t w = write(STDOUT_FILENO, s, strlen(s));
         (void)w;
     }

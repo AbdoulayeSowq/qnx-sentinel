@@ -63,7 +63,7 @@ ssh -i "$KEY" -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new -o LogLe
 tmux kill-session -t "$SESSION" 2>/dev/null || true
 tmux new-session -d -s "$SESSION" -x 220 -y 55 -c "$REPO"
 tmux set -t "$SESSION" status off
-tmux split-window -h -t "$SESSION:0" -c "$REPO" -l 45%
+tmux split-window -h -t "$SESSION:0" -c "$REPO" -l 40%
 L="$SESSION:0.0"; R="$SESSION:0.1"
 for p in "$L" "$R"; do
     tmux send-keys -t "$p" "export PS1='\\[\\e[1;32m\\]host\\[\\e[0m\\]:\\w\\$ '; clear" Enter
@@ -75,7 +75,7 @@ cat <<EOF
 
 ${G}${B}Ready.${O}
   1. In the terminal you will RECORD: ${B}tmux attach -t ${SESSION}${O}
-     then F11 (full screen) and Ctrl/+ 3-4 times (large font).
+     then F11 (full screen) and Ctrl/+ twice (larger font).
   2. Start the screen recorder (screen or that window only).
   3. Come back here and press Enter ONCE. $( ((MANUAL)) && echo "(manual mode: one Enter per command)" || echo "Then don't touch anything until 'Done'." )
 
