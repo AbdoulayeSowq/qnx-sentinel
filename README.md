@@ -287,6 +287,7 @@ src/proc_inspector.c        procfs sampler (DCMD_PROC_INFO / DCMD_PROC_TIDSTATUS
 src/sentinel_cli.c          dashboard, selftest, gen-secpol, inject, status, alerts
 src/demo_workload.c         native-IPC robotics/ADAS bench (hang / priority inversion)
 scripts/run_qemu_demo.sh    mkqnximage + scp/ssh deployment + automated end-to-end test
+scripts/record_video.sh     tmux "director" for the demo video (types each command, prompts the voice-over)
 examples/                   real output of `make autotest` on QNX 8.0.0 / QEMU x86_64 (alerts, status, generated .secpol)
 docs/SPECIFICATIONS_AND_SETUP.md   SRS, prerequisites, test protocol T1-T8
 docs/DEVPOST_AND_VIDEO.md          submission text and video script

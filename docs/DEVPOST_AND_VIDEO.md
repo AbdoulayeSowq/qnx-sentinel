@@ -124,8 +124,19 @@ How much the QNX kernel exposes through procfs (`blocked.connect`, `sutime`, pri
 ## Part 2: Video script (target 2:30, hard limit 3:00)
 
 **Setup before recording**
-- **Host:** a large-font terminal and a `tmux` session on the QNX target with two panes: **left** for the dashboard `sentinel_cli`, **right** for the commands.
-- **On the target:** run `sentinel_resmgr -d` once before recording, so the boot section stays short. Pre-build with `make` so the build shot is fast. Record the build and the boot separately and cut them.
+
+`scripts/record_video.sh` runs the whole demo for you. It boots the VM and deploys the binaries if needed, starts `sentinel_resmgr` off camera, and opens a tmux session `sentinel-video`: **left** pane for the dashboard, **right** pane for commands. Each Enter in the prompter types the next command from the table below and prints the voice-over line to read.
+
+```bash
+sudo apt install tmux obs-studio            # once
+source ~/qnx800/qnxsdp-env.sh
+scripts/record_video.sh                     # terminal 1: the prompter (not recorded)
+tmux attach -t sentinel-video               # terminal 2: full screen, large font -> RECORD THIS
+```
+
+- **Recording:** OBS Studio → *Screen Capture (PipeWire)* + *Mic/Aux*, 1920×1080, MP4. On GNOME, `Ctrl+Shift+Alt+R` also works but records without sound: record the voice separately, then merge with
+  `ffmpeg -i screen.webm -i voice.m4a -c:v libx264 -c:a aac -shortest qnx-sentinel.mp4`.
+- **Title card, diagram and closing card** (0:00–0:25, 2:10–2:30): slides or the README's ASCII architecture, inserted at editing.
 - **Audio:** English voice-over, no copyrighted music (silence or royalty-free).
 - **Numbers:** the voice-over gives the values from our runs; if yours differ on camera, say what the screen shows.
 
@@ -140,8 +151,8 @@ How much the QNX kernel exposes through procfs (`blocked.connect`, `sutime`, pri
 | **1:05–1:15** | Right pane: demo logs, control_loop latency lines; left: latency table filling | `/tmp/demo_workload --simulate-hang --clients 3` (right pane) | "Here is a small robotics stack: a sensor hub serving three control loops at 200 hertz, each measuring its round-trip latency with ClockCycles. About 150 microseconds at p99." |
 | **1:15–1:30** | Right: `FAULT INJECTED … MsgReply() deliberately skipped`. Left: banner turns red **IPC STALL**, edges in red, STALL_REPLY alerts | — | "At two seconds the sensor hub keeps receiving but stops replying. Every control loop is now frozen in REPLY state. Sentinel sees it from the kernel's own thread states: stall reply, on all three clients." |
 | **1:30–1:40** | Left: `ACTION … SIGKILL sent to hung server`, then RECOVERED. Right: `restarted sensor_hub as pid …`, `RECOVERED: … after a ~900 ms outage` | — | "It kills the hung server once. The kernel releases every client, the supervisor restarts the hub, and the control loops are back in under a second, with zero changes to the buggy code." |
-| **1:40–1:55** | Right: start inversion scenario. Left: PRIO_INVERSION alert, detail "client prio 20 waits on server running at 8" | `q` (quit dashboard), then `/tmp/demo_workload --simulate-prio-inv --duration 10 &`<br>`/tmp/sentinel_cli` | "Second failure: priority inversion. QNX normally prevents it with priority inheritance, so we turn that off on purpose with FIXED_PRIORITY. A priority-20 control loop now waits behind priority-8 work starved by a priority-9 hog. Sentinel flags it." |
-| **1:55–2:10** | Right: generated policy scrolling: `type control_loop_t; … allow control_loop_t sensor_hub_t:channel connect;` | `q`, then `/tmp/sentinel_cli gen-secpol -o /tmp/sentinel_generated.secpol`<br>`cat /tmp/sentinel_generated.secpol` | "Finally, everything Sentinel observed becomes a security policy baseline: one type per service and one channel rule per real connection, each with its evidence. A first step towards services that no longer run as root." |
+| **1:40–1:55** | Right: inversion scenario log. Left (dashboard still running): PRIO_INVERSION alert, "client prio 20 waits on server running at 8" | `/tmp/demo_workload --simulate-prio-inv --duration 9` | "Second failure: priority inversion. QNX normally prevents it with priority inheritance, so we turn that off on purpose with FIXED_PRIORITY. A priority-20 control loop now waits behind priority-8 work starved by a priority-9 hog. Sentinel flags it." |
+| **1:55–2:10** | Right: generated policy scrolling: `type control_loop_t; … allow control_loop_t sensor_hub_t:channel connect;` | `/tmp/sentinel_cli gen-secpol -o /tmp/sentinel.secpol` and show the `type`/`allow` lines | "Finally, everything Sentinel observed becomes a security policy baseline: one type per service and one channel rule per real connection, each with its evidence. A first step towards services that no longer run as root." |
 | **2:10–2:25** | Architecture diagram from the README: resmgr, monitor thread, procfs, pulses | — | "Under the hood: a QNX resource manager, procfs thread introspection, deferred replies, registered events, a SCHED_FIFO monitor with fixed memory that never messages the servers it watches, so it cannot be caught in their deadlock." |
 | **2:25–2:30** | Closing card: repo URL, MIT, "QNX SDP 8.0 · QEMU x86_64 · aarch64le" | — | "QNX-Sentinel. Open source, built for QNX 8.0. Thanks for watching." |
 

@@ -212,8 +212,13 @@ build_and_boot_image() {
     # shellcheck disable=SC2206  # intentional word splitting of user options
     [[ -n "${MKQNXIMAGE_OPTS:-}" ]] && opts+=(${MKQNXIMAGE_OPTS})
     [[ $REBUILD_IMAGE -eq 1 ]] && opts+=(--force --build)
-    info "building + booting QEMU image in ${IMAGE_DIR}: mkqnximage ${opts[*]}"
-    (cd "${IMAGE_DIR}" && mkqnximage "${opts[@]}")
+    info "building + booting QEMU image in ${IMAGE_DIR} (a few minutes): mkqnximage ${opts[*]}"
+    # Output goes to a log: the QEMU process started by mkqnximage inherits
+    # its stdout and would otherwise keep any pipe on this script open.
+    if ! (cd "${IMAGE_DIR}" && mkqnximage "${opts[@]}" >"${IMAGE_DIR}/mkqnximage.log" 2>&1 </dev/null); then
+        tail -n 20 "${IMAGE_DIR}/mkqnximage.log" >&2
+        die "mkqnximage failed (full log: ${IMAGE_DIR}/mkqnximage.log)"
+    fi
     touch "${IMAGE_DIR}/.sentinel-image-built"
     ok "image built and VM started (headless)"
 }
@@ -221,7 +226,10 @@ build_and_boot_image() {
 boot_vm() {
     check_host_net
     info "booting the existing image headless: mkqnximage --run=-h"
-    (cd "${IMAGE_DIR}" && mkqnximage --noprompt --run=-h)
+    if ! (cd "${IMAGE_DIR}" && mkqnximage --noprompt --run=-h >"${IMAGE_DIR}/mkqnximage.log" 2>&1 </dev/null); then
+        tail -n 20 "${IMAGE_DIR}/mkqnximage.log" >&2
+        die "mkqnximage --run failed (full log: ${IMAGE_DIR}/mkqnximage.log)"
+    fi
 }
 
 wait_for_ssh() {
