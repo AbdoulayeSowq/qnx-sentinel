@@ -270,6 +270,9 @@ ok "target reachable: ${SSH_USER}@${VM_IP} ($(rssh uname -sr 2>/dev/null || echo
 # 4. Deploy
 # --------------------------------------------------------------------------
 info "deploying to ${VM_IP}:${REMOTE_DIR}"
+# QNX refuses to overwrite a running executable ("dest open ... Failure"):
+# stop any previous instance (resmgr, dashboard, demo roles) first.
+rssh "slay -f -Q sentinel_resmgr sentinel_cli demo_workload sensor_hub control_loop maintenance_task cpu_hog >/dev/null 2>&1; sleep 1; cd ${REMOTE_DIR} && rm -f ${BINS[*]}" || true
 srcs=()
 for b in "${BINS[@]}"; do srcs+=("${BUILD_DIR}/${b}"); done
 rscp "${srcs[@]}" "${SSH_USER}@${VM_IP}:${REMOTE_DIR}/"
